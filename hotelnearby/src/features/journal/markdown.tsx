@@ -23,7 +23,7 @@ export function JournalMarkdown({ content }: { content: string }) {
       if (lines.every((line) => /^[-*] /.test(line))) return <ul key={index} className="list-disc space-y-2 pl-6">{lines.map((line, i) => <li key={i}>{inline(line.replace(/^[-*] /, ""))}</li>)}</ul>;
       if (lines.every((line) => /^\d+\. /.test(line))) return <ol key={index} className="list-decimal space-y-2 pl-6">{lines.map((line, i) => <li key={i}>{inline(line.replace(/^\d+\. /, ""))}</li>)}</ol>;
       const heading = block.match(/^(#{2,3})\s+(.+)$/);
-      if (heading) { const Tag = heading[1].length === 2 ? "h2" : "h3"; return <Tag key={index} className="pt-3 text-2xl font-extrabold tracking-tight">{heading[2]}</Tag>; }
+      if (heading?.[1] && heading[2]) { const Tag = heading[1].length === 2 ? "h2" : "h3"; return <Tag key={index} className="pt-3 text-2xl font-extrabold tracking-tight">{heading[2]}</Tag>; }
       return <p key={index}>{lines.map((line, i) => <span key={i}>{i > 0 ? <br /> : null}{inline(line)}</span>)}</p>;
     })}
   </div>;

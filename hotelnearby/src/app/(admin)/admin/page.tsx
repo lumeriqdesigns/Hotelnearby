@@ -170,7 +170,7 @@ export default async function AdminOverviewPage() {
         <article className="rounded-xl border border-border bg-surface p-5">
           <h2 className="font-extrabold">Quick operations</h2>
           <ul className="mt-4 grid gap-2 text-sm">
-            {[
+            {([
               ["/admin/properties", "Review property submissions"],
               ["/admin/trust", "Verification & trust queue"],
               ["/admin/billing", "Billing & subscriptions"],
@@ -181,7 +181,7 @@ export default async function AdminOverviewPage() {
               ["/admin/settings", "Platform settings"],
               ["/admin/permissions", "Staff permissions"],
               ["/admin/support", "Support inbox"],
-            ].map(([href, label]) => (
+            ] as const).map(([href, label]) => (
               <li key={href}>
                 <Link href={href} className="font-bold text-accent-text underline">
                   {label}

@@ -18,7 +18,7 @@ const bodySchema = z.object({
     "share",
     "copy_link",
   ]),
-  metadata: z.record(z.unknown()).optional(),
+  metadata: z.record(z.string(), z.unknown()).optional(),
 });
 
 export async function POST(request: Request) {
