@@ -15,7 +15,7 @@ create table if not exists public.subscription_payment_methods (
   subscription_id uuid primary key references public.subscriptions(id) on delete restrict,
   organisation_id uuid not null references public.provider_organisations(id) on delete restrict,
   provider text not null default 'paystack' check (provider = 'paystack'),
-  authorization jsonb not null check (jsonb_typeof(authorization) = 'object'),
+  "authorization" jsonb not null check (jsonb_typeof("authorization") = 'object'),
   reusable boolean not null default false,
   signature text,
   billing_email text not null,
@@ -44,4 +44,4 @@ alter table public.refunds add constraint refunds_status_check check (status in 
 alter table public.refunds add column if not exists paystack_refund_id bigint;
 create index if not exists refunds_paystack_refund_id_idx on public.refunds(paystack_refund_id) where paystack_refund_id is not null;
 alter table public.subscription_payment_methods add constraint subscription_payment_methods_valid_authorization
-  check (authorization ->> 'reusable' = 'true' and length(coalesce(authorization ->> 'authorization_code', '')) > 0);
+  check ("authorization" ->> 'reusable' = 'true' and length(coalesce("authorization" ->> 'authorization_code', '')) > 0);

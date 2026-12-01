@@ -107,6 +107,10 @@ grant execute on function public.list_public_properties_for_location(uuid, text,
 comment on function public.list_public_properties_for_location is
   'Returns approved active properties for a city/town location. Never invents rows.';
 
+-- Ensure featured column exists (additive). Must precede the view that selects it.
+alter table public.destination_profiles
+  add column if not exists featured boolean not null default false;
+
 -- ---------------------------------------------------------------------------
 -- 3. Destination discovery summary (real metrics only)
 -- ---------------------------------------------------------------------------
@@ -142,10 +146,6 @@ grant select on public.destination_discovery_summary to anon, authenticated;
 
 comment on view public.destination_discovery_summary is
   'Discovery feed for destinations using only stored metrics (Stage 10).';
-
--- Ensure featured column exists (additive)
-alter table public.destination_profiles
-  add column if not exists featured boolean not null default false;
 
 create index if not exists destination_profiles_featured_idx
   on public.destination_profiles (featured, display_order)

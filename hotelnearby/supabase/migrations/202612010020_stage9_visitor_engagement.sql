@@ -148,28 +148,14 @@ create policy "Providers read own property engagement"
   on public.property_engagement_events
   for select
   to authenticated
-  using (
-    exists (
-      select 1
-      from public.properties p
-      join public.provider_memberships pm on pm.organisation_id = p.organisation_id
-      where p.id = property_id
-        and pm.user_id = auth.uid()
-        and pm.status = 'active'
-    )
-  );
+  using (public.can_manage_property(property_id));
 
 -- Administrators can read all
 create policy "Administrators read engagement events"
   on public.property_engagement_events
   for select
   to authenticated
-  using (
-    exists (
-      select 1 from public.profiles pr
-      where pr.id = auth.uid() and pr.role = 'administrator' and pr.status = 'active'
-    )
-  );
+  using (public.is_administrator());
 
 -- ---------------------------------------------------------------------------
 -- 5. Secure function to record engagement (rate-limited, only approved properties)

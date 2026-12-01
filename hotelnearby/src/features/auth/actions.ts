@@ -62,7 +62,24 @@ export async function registerAction(_previous: AuthFormState, formData: FormDat
       },
     },
   });
-  if (error) return { ok: false, message: "We could not create this account. Check the details or try signing in if you already registered." };
+  if (error) {
+    // Log the real cause server-side only (Vercel runtime logs). Never echo the email or password.
+    console.error("[auth.signUp] failed", { code: error.code, status: error.status, message: error.message });
+    const code = error.code ?? "";
+    if (code === "over_email_send_rate_limit" || code === "over_request_rate_limit") {
+      return { ok: false, message: "Too many sign-up emails were requested. Please wait a few minutes and try again." };
+    }
+    if (code === "weak_password") {
+      return { ok: false, message: "That password is too weak or has appeared in a data breach. Choose a longer, less common password." };
+    }
+    if (code === "signup_disabled") {
+      return { ok: false, message: "Sign-ups are currently disabled. Please contact support." };
+    }
+    if (code === "unexpected_failure" || error.status === 500) {
+      return { ok: false, message: "Account creation is temporarily unavailable. Please try again shortly or contact support." };
+    }
+    return { ok: false, message: "We could not create this account. Check the details or try signing in if you already registered." };
+  }
   if (data.session) redirect("/account/profile");
   return { ok: true, message: "Account created. Check your email for the verification link before signing in." };
 }
