@@ -3,6 +3,9 @@ import { NextResponse } from 'next/server';
 import { isAuthorizedCronRequest } from '@/lib/email/cron-auth';
 import { processOutbox } from '@/lib/email/process-outbox';
 import { processPendingPaystackWebhooks } from '@/lib/paystack/process-webhooks';
+import { getClientIp, ipHash } from '@/lib/privacy';
+import { rateLimit } from '@/lib/rate-limit';
+import { RATE_LIMIT_POLICY } from '@/lib/security/rate-limit-policy';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;

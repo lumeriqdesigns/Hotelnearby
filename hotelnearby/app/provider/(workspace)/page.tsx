@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import { ArrowRight, BedDouble, ClipboardCheck, ImagePlus, MessageSquareText, Plus, Sparkles } from 'lucide-react';
 import { PlanBanner } from '@/components/billing/plan-banner';
 import { Badge } from '@/components/ui/badge';
+import { GlassCard } from '@/components/ui/glass-card';
 import type { LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { createClient } from '@/lib/supabase/server';

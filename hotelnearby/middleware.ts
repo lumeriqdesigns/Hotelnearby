@@ -1,5 +1,5 @@
 // Next.js 16 renamed this convention. If the project is upgraded, rename this file to proxy.ts.
-import { NextResponse, type NextRequest } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { updateSession } from '@/lib/supabase/middleware';
 import { HIDDEN_LOGIN_PATH } from '@/lib/auth/redirects';
 

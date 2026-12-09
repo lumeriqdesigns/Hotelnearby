@@ -6,6 +6,7 @@ import { fail, ok, type ActionResult } from '@/lib/result';
 import { normalizeNgPhone } from '@/lib/phone';
 import { getClientIp, ipHash } from '@/lib/privacy';
 import { rateLimit } from '@/lib/rate-limit';
+import { RATE_LIMIT_POLICY } from '@/lib/security/rate-limit-policy';
 import { createClient } from '@/lib/supabase/server';
 import { providerProfileSchema } from '@/lib/provider/schemas';
 

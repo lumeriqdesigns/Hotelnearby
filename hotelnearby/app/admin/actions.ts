@@ -8,6 +8,7 @@ import { requireAdmin } from '@/lib/admin/auth';
 import { nairaToKobo } from '@/lib/money';
 import { slugify } from '@/lib/slug';
 import { queueEmail } from '@/lib/email/queue';
+import { publicEnv } from '@/lib/env';
 
 const uuid = z.string().uuid();
 const text = (v: FormDataEntryValue | null) => String(v ?? '').trim();
