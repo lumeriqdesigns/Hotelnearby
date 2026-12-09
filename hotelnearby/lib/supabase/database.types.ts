@@ -45,7 +45,7 @@ type Location = Timestamped & {
 type Provider = Timestamped & {
   id: string; business_name: string; description: string | null;
   contact_phone: string | null; whatsapp_number: string | null; address: string | null;
-  logo_url: string | null; is_verified: boolean;
+  logo_url: string | null; is_verified: boolean; location_id: string | null;
 };
 type Listing = Timestamped & {
   id: string; provider_id: string; location_id: string; title: string; slug: string;
