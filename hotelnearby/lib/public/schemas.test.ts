@@ -1,0 +1,4 @@
+import { describe,expect,it } from 'vitest';
+import { enquirySchema } from './schemas';
+const base={listingId:'a9f3e9f1-1111-4111-8111-111111111111',visitorName:'Ada Guest',phone:'',email:'ada@example.com',message:'Please share your available room options.',consent:true,website:''};
+describe('visitor enquiry validation',()=>{it('requires at least one contact method',()=>expect(enquirySchema.safeParse({...base,email:'',phone:''}).success).toBe(false));it('accepts email-only enquiry',()=>expect(enquirySchema.safeParse(base).success).toBe(true));it('requires consent',()=>expect(enquirySchema.safeParse({...base,consent:false}).success).toBe(false));it('rejects invalid date order',()=>expect(enquirySchema.safeParse({...base,checkIn:'2026-12-20',checkOut:'2026-12-19'}).success).toBe(false));it('rejects messages over 1000 characters',()=>expect(enquirySchema.safeParse({...base,message:'x'.repeat(1001)}).success).toBe(false));});

@@ -1,0 +1,3 @@
+'use client';
+import { useEffect } from 'react';
+export default function GlobalError({error,reset}:{error:Error & {digest?:string};reset:()=>void}){useEffect(()=>{if(process.env.NODE_ENV==='development')console.error(error)},[error]);return <html lang="en"><body><main style={{minHeight:'100vh',display:'grid',placeContent:'center',padding:24,fontFamily:'Arial,sans-serif',color:'#0B1F1C'}}><p style={{color:'#1F7A6D',fontWeight:700}}>Hotelnearby</p><h1>We hit an unexpected problem.</h1><p>Please reload this page or try again in a moment.</p><button onClick={reset} style={{padding:'12px 18px',background:'#0E3B35',color:'#fff',border:0,borderRadius:12}}>Try again</button></main></body></html>}

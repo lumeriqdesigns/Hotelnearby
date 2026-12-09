@@ -1,0 +1,2 @@
+import {describe,expect,it} from 'vitest';import {haversineKm} from './geo';
+describe('haversineKm',()=>{it('returns zero for the same coordinates',()=>expect(haversineKm(8.4966,4.5421,8.4966,4.5421)).toBe(0));it('returns a positive distance for different towns',()=>expect(haversineKm(8.4966,4.5421,8.1496,4.7194)).toBeGreaterThan(0));it('is symmetric',()=>expect(haversineKm(8,4,9,5)).toBeCloseTo(haversineKm(9,5,8,4),8));});
