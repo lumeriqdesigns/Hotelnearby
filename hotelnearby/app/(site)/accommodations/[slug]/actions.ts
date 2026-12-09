@@ -1,4 +1,6 @@
 'use server';
+
+import 'server-only';
 import { after } from 'next/server';
 import { processOutbox } from '@/lib/email/process-outbox';
 import { enquirySchema } from '@/lib/public/schemas';
@@ -8,6 +10,7 @@ import { publicEnv } from '@/lib/env';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getClientIp, ipHash } from '@/lib/privacy';
 import { rateLimit } from '@/lib/rate-limit';
+import { RATE_LIMIT_POLICY } from '@/lib/security/rate-limit-policy';
 import { fail, ok, type ActionResult } from '@/lib/result';
 
 export async function sendEnquiry(input:unknown):Promise<ActionResult<{sent:true}>>{
@@ -15,7 +18,7 @@ export async function sendEnquiry(input:unknown):Promise<ActionResult<{sent:true
  const parsed=enquirySchema.safeParse(input); if(!parsed.success)return fail('Please check the enquiry details and try again.',Object.fromEntries(parsed.error.issues.map(i=>[String(i.path[0]),i.message])));
  const v=parsed.data;
  const requestHeaders=await headers(); const ip=getClientIp(requestHeaders); if(!ip)return fail('We could not verify this request. Please try again later.');
- if(!(await rateLimit('enquiry',ipHash(ip),3600,5)))return fail('You have reached the enquiry limit. Please try again later.');
+ if(!(await rateLimit('enquiry',ipHash(ip),RATE_LIMIT_POLICY.enquiry.windowSeconds,RATE_LIMIT_POLICY.enquiry.max)))return fail('You have reached the enquiry limit. Please try again later.');
  const admin=createAdminClient(); const {data:listing}=await admin.from('listings').select('id,status,is_paused,provider_id').eq('id',v.listingId).maybeSingle();
  if(!listing||listing.status!=='approved'||listing.is_paused)return fail('This accommodation is not currently accepting enquiries.');
  const {data:access}=await admin.rpc('provider_has_active_access',{p_provider:listing.provider_id}); if(access!==true)return fail('This accommodation is not currently accepting enquiries.');

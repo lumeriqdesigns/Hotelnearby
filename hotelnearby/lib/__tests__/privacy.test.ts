@@ -27,12 +27,15 @@ describe('privacy helpers', () => {
 });
 
 describe('getClientIp', () => {
-  it('reads the first valid forwarded address', () => {
-    const headers = new Headers({ 'x-forwarded-for': '203.0.113.10, 10.0.0.1' });
+  it('uses the right-most forwarded address, not a client-prepended spoofed address', () => {
+    const headers = new Headers({ 'x-forwarded-for': '198.51.100.99, 203.0.113.10' });
     expect(getClientIp(headers)).toBe('203.0.113.10');
   });
   it('supports IPv6', () => {
-    expect(getClientIp(new Headers({ 'x-forwarded-for': '2001:db8::1, 10.0.0.1' }))).toBe('2001:db8::1');
+    expect(getClientIp(new Headers({ 'x-forwarded-for': '2001:db8::99, 2001:db8::1' }))).toBe('2001:db8::1');
+  });
+  it('prefers the trusted x-real-ip edge header', () => {
+    expect(getClientIp(new Headers({ 'x-forwarded-for': '198.51.100.99, 203.0.113.10', 'x-real-ip': '192.0.2.4' }))).toBe('192.0.2.4');
   });
   it('ignores invalid forwarded values and checks x-real-ip', () => {
     expect(getClientIp(new Headers({ 'x-forwarded-for': 'not-an-ip', 'x-real-ip': '198.51.100.2' })))
@@ -40,5 +43,11 @@ describe('getClientIp', () => {
   });
   it('returns null when no valid address exists', () => {
     expect(getClientIp(new Headers({ 'x-forwarded-for': 'not-an-ip' }))).toBeNull();
+  });
+  it('uses a loopback identifier only for local development or explicitly enabled E2E', () => {
+    expect(getClientIp(new Headers({ host: 'localhost:3000' }))).toBeNull();
+    vi.stubEnv('E2E_TEST_MODE', 'true');
+    expect(getClientIp(new Headers({ host: '127.0.0.1:3000' }))).toBe('127.0.0.1');
+    vi.unstubAllEnvs();
   });
 });

@@ -11,7 +11,7 @@ const NEUTRAL = 'If an account exists for that email, we will send a password re
 export async function requestPasswordReset(_previous: ForgotPasswordState, formData: FormData): Promise<ForgotPasswordState> {
   const email = emailSchema.safeParse(String(formData.get('email') ?? ''));
   if (!email.success) return { error: 'Enter a valid email address.' };
-  if (!(await authRateLimit('password-reset', 5))) return { message: NEUTRAL };
+  if (!(await authRateLimit('password-reset'))) return { message: NEUTRAL };
 
   try {
     const supabase = await createClient();

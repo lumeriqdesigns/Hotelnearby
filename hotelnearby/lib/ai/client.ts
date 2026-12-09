@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { serverEnv } from '@/lib/env.server';
 import { rateLimit } from '@/lib/rate-limit';
+import { RATE_LIMIT_POLICY } from '@/lib/security/rate-limit-policy';
 import { AI_PROMPTS } from './prompts';
 import type { AIFeature, AIRunResult } from './types';
 
@@ -41,7 +42,7 @@ export async function runAI({ userId, feature, system, user, maxOutputTokens }: 
  const isAdminFeature = feature.startsWith('admin_');
  if (isAdminFeature ? profile.role !== 'admin' : profile.role !== 'provider') return { ok: false, code: 'forbidden', error: 'This AI feature is not available to your account.' };
  if (!serverEnv.OPENAI_API_KEY) return { ok: false, code: 'unavailable', error: 'AI writing is not configured yet. Please try again later.' };
- if (!(await rateLimit('ai', `user:${userId}`, 60, 12))) return { ok: false, code: 'rate_limited', error: 'You have made several AI requests. Please wait a minute and try again.' };
+ if (!(await rateLimit('ai', `user:${userId}`, RATE_LIMIT_POLICY.ai.windowSeconds, RATE_LIMIT_POLICY.ai.max))) return { ok: false, code: 'rate_limited', error: 'You have made several AI requests. Please wait a minute and try again.' };
  const { data: remaining, error: quotaError } = await supabase.rpc('ai_quota_remaining', { p_user: userId });
  if (quotaError || remaining == null) return { ok: false, code: 'database', error: 'We could not check your AI allowance. Please try again.' };
  if (remaining <= 0) return { ok: false, code: 'quota_exhausted', error: 'You have used all your AI writing uses for this month. Your allowance will refresh next month.', remaining: 0 };

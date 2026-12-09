@@ -1,5 +1,6 @@
+import 'server-only';
+
 import { createHash } from 'node:crypto';
-import { isIP } from 'node:net';
 import { serverEnv } from '@/lib/env.server';
 
 function sha256(parts: string[]): string {
@@ -8,7 +9,8 @@ function sha256(parts: string[]): string {
 
 /** Hash an IP address with the server-held salt. Never persist the raw address. */
 export function ipHash(ip: string, salt = serverEnv.IP_HASH_SALT): string {
-  return sha256([ip, salt]);
+  const testRunSalt = process.env.E2E_TEST_MODE === 'true' && process.env.GITHUB_RUN_ID ? `:${process.env.GITHUB_RUN_ID}` : '';
+  return sha256([ip, `${salt}${testRunSalt}`]);
 }
 
 /** Create a daily-rotating visitor identifier; raw IP and user-agent are not stored. */
@@ -22,15 +24,21 @@ export function visitorKey(
   return sha256([ip, userAgent, utcDate, salt]);
 }
 
-/** Read the first syntactically valid address from trusted proxy headers. */
+/** Prefer the trusted edge address; ignore client-prepended forwarded values. */
 export function getClientIp(headers: Headers): string | null {
+  // On supported deployments x-real-ip is overwritten by the trusted edge proxy.
+  // Never trust the left-most x-forwarded-for entry: clients can prepend spoofed values.
+  const realIp = headers.get('x-real-ip')?.trim();
+  if (realIp && isIP(realIp)) return realIp;
+
   const forwarded = headers.get('x-forwarded-for');
   if (forwarded) {
     const candidates = forwarded.split(',').map((part) => part.trim());
-    const first = candidates[0];
-    if (first && isIP(first)) return first;
+    const trustedEdgeAddress = candidates.at(-1);
+    if (trustedEdgeAddress && isIP(trustedEdgeAddress)) return trustedEdgeAddress;
   }
-
-  const realIp = headers.get('x-real-ip')?.trim();
-  return realIp && isIP(realIp) ? realIp : null;
+  const host = headers.get('host') ?? '';
+  const localHost = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(host);
+  if (localHost && (process.env.NODE_ENV === 'development' || process.env.E2E_TEST_MODE === 'true')) return '127.0.0.1';
+  return null;
 }

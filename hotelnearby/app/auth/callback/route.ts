@@ -1,7 +1,11 @@
+import 'server-only';
 import { NextRequest, NextResponse } from 'next/server';
 import { createRecoveryCookieValue, RECOVERY_COOKIE, recoveryCookieOptions } from '@/lib/auth/recovery';
 import { safeNextPath, type Role } from '@/lib/auth/redirects';
 import { createClient } from '@/lib/supabase/server';
+import { getClientIp, ipHash } from '@/lib/privacy';
+import { rateLimit } from '@/lib/rate-limit';
+import { RATE_LIMIT_POLICY } from '@/lib/security/rate-limit-policy';
 
 function expiredLink(request: NextRequest) {
   const response = NextResponse.redirect(new URL('/auth/link-expired', request.url));
@@ -10,6 +14,10 @@ function expiredLink(request: NextRequest) {
 }
 
 export async function GET(request: NextRequest) {
+  const ip = getClientIp(request.headers);
+  if (!ip || !(await rateLimit('auth-callback', ipHash(ip), RATE_LIMIT_POLICY.authCallback.windowSeconds, RATE_LIMIT_POLICY.authCallback.max))) {
+    return NextResponse.json({ error: 'Too many authentication attempts. Please wait and try again.' }, { status: 429, headers: { 'Retry-After': '60' } });
+  }
   try {
     const code = request.nextUrl.searchParams.get('code');
     const type = request.nextUrl.searchParams.get('type');

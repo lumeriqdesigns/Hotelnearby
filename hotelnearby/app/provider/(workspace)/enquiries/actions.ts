@@ -2,8 +2,10 @@
 
 import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
+import { z } from 'zod';
 
-const allowedStatuses = new Set(['contacted', 'closed', 'spam']);
+const enquiryIdSchema = z.string().uuid();
+const enquiryStatusSchema = z.object({ enquiry_id: z.string().uuid(), status: z.enum(['contacted', 'closed', 'spam']) });
 
 async function getProviderClient() {
   const supabase = await createClient();
@@ -18,17 +20,18 @@ async function getProviderClient() {
 }
 
 export async function markEnquiryRead(enquiryId: string) {
-  if (!/^[0-9a-f-]{36}$/i.test(enquiryId)) return;
+  const parsed = enquiryIdSchema.safeParse(enquiryId);
+  if (!parsed.success) return;
   const { supabase, providerId } = await getProviderClient();
   await supabase.from('enquiries').update({ read_at: new Date().toISOString() })
-    .eq('id', enquiryId).eq('provider_id', providerId).is('read_at', null);
+    .eq('id', parsed.data).eq('provider_id', providerId).is('read_at', null);
   revalidatePath('/provider/enquiries');
 }
 
 export async function updateEnquiryStatus(formData: FormData) {
-  const enquiryId = String(formData.get('enquiry_id') ?? '');
-  const status = String(formData.get('status') ?? '');
-  if (!/^[0-9a-f-]{36}$/i.test(enquiryId) || !allowedStatuses.has(status)) return;
+  const parsed = enquiryStatusSchema.safeParse({ enquiry_id: formData.get('enquiry_id'), status: formData.get('status') });
+  if (!parsed.success) return;
+  const { enquiry_id: enquiryId, status } = parsed.data;
   const { supabase, providerId } = await getProviderClient();
   await supabase.from('enquiries').update({ status: status as 'contacted' | 'closed' | 'spam' })
     .eq('id', enquiryId).eq('provider_id', providerId);

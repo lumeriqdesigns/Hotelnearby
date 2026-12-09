@@ -1,5 +1,7 @@
 'use server';
 
+import 'server-only';
+
 import { randomUUID } from 'node:crypto';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
@@ -9,6 +11,7 @@ import { paystackRequest } from '@/lib/paystack/client';
 import { scheduleProviderPlanChange } from '@/lib/billing/transitions';
 import { rateLimit } from '@/lib/rate-limit';
 import { publicEnv } from '@/lib/env';
+import { RATE_LIMIT_POLICY } from '@/lib/security/rate-limit-policy';
 
 const planSlugSchema = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(80);
 function billingRedirect(message: string): never {
@@ -35,7 +38,7 @@ async function initialisePlanPayment(planSlug: string, forceRegular: boolean): P
   const { user, profile } = await requireProvider();
   const parsed = planSlugSchema.safeParse(planSlug);
   if (!parsed.success) billingRedirect('Choose a valid plan.');
-  if (!(await rateLimit('paystack_checkout', `user:${user.id}`, 60, 5))) billingRedirect('Too many checkout attempts. Please wait a minute and try again.');
+  if (!(await rateLimit('paystack_checkout', `user:${user.id}`, RATE_LIMIT_POLICY.paystackCheckout.windowSeconds, RATE_LIMIT_POLICY.paystackCheckout.max))) billingRedirect('Too many checkout attempts. Please wait a minute and try again.');
   const admin = createAdminClient();
   const [{ data: plan }, { data: subscription }, { data: offerOpen }] = await Promise.all([
     admin.from('plans').select('*').eq('slug', parsed.data).eq('is_active', true).maybeSingle(),

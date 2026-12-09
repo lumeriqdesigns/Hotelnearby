@@ -1,5 +1,9 @@
+import 'server-only';
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { getClientIp, ipHash } from '@/lib/privacy';
+import { rateLimit } from '@/lib/rate-limit';
+import { RATE_LIMIT_POLICY } from '@/lib/security/rate-limit-policy';
 import { isAuthorizedCronRequest } from '@/lib/email/cron-auth';
 import { processOutbox } from '@/lib/email/process-outbox';
 import { processEarlyBirdExpirations, queueEarlyBirdConfirmationEmails } from '@/lib/billing/transitions';
@@ -8,7 +12,10 @@ export const runtime = 'nodejs';
 export const maxDuration = 60;
 
 export async function GET(request: Request) {
+  const sourceIp = getClientIp(request.headers);
+  if (!sourceIp || !(await rateLimit('cron-ip', ipHash(sourceIp), RATE_LIMIT_POLICY.cronIp.windowSeconds, RATE_LIMIT_POLICY.cronIp.max))) return NextResponse.json({ ok: false }, { status: 429 });
   if (!isAuthorizedCronRequest(request)) return NextResponse.json({ ok: false }, { status: 401 });
+  if (!(await rateLimit('cron-daily', ipHash('system:cron-daily'), RATE_LIMIT_POLICY.cronDaily.windowSeconds, RATE_LIMIT_POLICY.cronDaily.max))) return NextResponse.json({ ok: false }, { status: 429 });
   const admin = createAdminClient();
   const [{ data: expired, error: expireError }, { data: pruned, error: pruneError }, { data: queued, error: queueError }] = await Promise.all([
     admin.rpc('expire_subscriptions'),

@@ -1,11 +1,15 @@
+import 'server-only';
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { rateLimit } from '@/lib/rate-limit';
+import { RATE_LIMIT_POLICY } from '@/lib/security/rate-limit-policy';
 
 export const runtime = 'nodejs';
 export async function GET() {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ ok: false }, { status: 401 });
+  if (!(await rateLimit('billing-status', `user:${user.id}`, RATE_LIMIT_POLICY.privateApiRead.windowSeconds, RATE_LIMIT_POLICY.privateApiRead.max))) return NextResponse.json({ ok: false }, { status: 429 });
   const { data: subscription, error } = await supabase.from('subscriptions')
     .select('status,current_period_end,is_early_bird,early_bird_ends_at,plan_id')
     .eq('provider_id', user.id).order('created_at', { ascending: false }).limit(1).maybeSingle();

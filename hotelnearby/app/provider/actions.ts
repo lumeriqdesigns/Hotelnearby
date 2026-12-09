@@ -3,9 +3,11 @@
 import { revalidatePath } from 'next/cache';
 import { fail, ok, type ActionResult } from '@/lib/result';
 import { createClient } from '@/lib/supabase/server';
+import { z } from 'zod';
 
 export async function startProviderTrial(planSlug: string): Promise<ActionResult<{ started: true }>> {
-  if (!['listed', 'featured'].includes(planSlug)) return fail('Choose an available plan.');
+  const parsed = z.enum(['listed', 'featured']).safeParse(planSlug);
+  if (!parsed.success) return fail('Choose an available plan.');
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return fail('Please sign in to start your trial.');
@@ -13,7 +15,7 @@ export async function startProviderTrial(planSlug: string): Promise<ActionResult
   if (!profile || profile.role !== 'provider' || profile.status !== 'active') return fail('This account cannot start a provider trial.');
   const { data: provider } = await supabase.from('providers').select('id').eq('id', user.id).maybeSingle();
   if (!provider) return fail('Complete your business profile before starting a trial.');
-  const { error } = await supabase.rpc('start_free_trial', { p_plan_slug: planSlug });
+  const { error } = await supabase.rpc('start_free_trial', { p_plan_slug: parsed.data });
   if (error) {
     const message = error.message.toLowerCase();
     if (message.includes('only be used once') || message.includes('already used')) return fail('Your free trial has already been used. You can still choose a paid plan to continue.');

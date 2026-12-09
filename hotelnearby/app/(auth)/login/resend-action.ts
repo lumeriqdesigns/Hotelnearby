@@ -11,7 +11,7 @@ const NEUTRAL = 'If this address has an unconfirmed account, a new confirmation 
 export async function resendConfirmation(_previous: ResendState, formData: FormData): Promise<ResendState> {
   const parsed = emailSchema.safeParse(String(formData.get('email') ?? ''));
   if (!parsed.success) return { error: 'Enter a valid email address first.' };
-  if (!(await authRateLimit('email-resend', 5))) return { message: NEUTRAL };
+  if (!(await authRateLimit('email-resend'))) return { message: NEUTRAL };
   try {
     const supabase = await createClient();
     await supabase.auth.resend({

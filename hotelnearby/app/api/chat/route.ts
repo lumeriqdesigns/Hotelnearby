@@ -1,3 +1,4 @@
+import 'server-only';
 import { NextRequest, NextResponse } from 'next/server';
 import OpenAI from 'openai';
 import { toResponseInputItems } from 'openai/lib/responses/ResponseInputItems';
@@ -5,9 +6,12 @@ import { serverEnv } from '@/lib/env.server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getClientIp, ipHash } from '@/lib/privacy';
 import { rateLimit } from '@/lib/rate-limit';
+import { RATE_LIMIT_POLICY } from '@/lib/security/rate-limit-policy';
 import { chatRequestSchema } from '@/lib/chat/schemas';
 import { CHAT_TOOLS, executeChatTool } from '@/lib/chat/tools';
 import { HOTELNEARBY_CHAT_SYSTEM_PROMPT } from '@/lib/chat/prompt';
+import { hasSafeRequestOrigin } from '@/lib/security/origin';
+import { readBoundedJson } from '@/lib/security/request-body';
 
 export const runtime = 'nodejs';
 export const maxDuration = 45;
@@ -17,15 +21,18 @@ let client: OpenAI | null = null;
 function getOpenAI() { if (!serverEnv.OPENAI_API_KEY) throw new Error('Chat is not configured.'); if (!client) client = new OpenAI({ apiKey: serverEnv.OPENAI_API_KEY, timeout: 18_000, maxRetries: 0 }); return client; }
 
 export async function POST(request: NextRequest) {
-  const parsedBody = chatRequestSchema.safeParse(await request.json().catch(() => null));
+  if (!hasSafeRequestOrigin(request)) return NextResponse.json({ ok: false, error: 'Cross-site request rejected.' }, { status: 403 });
+  const body = await readBoundedJson(request, 16_000);
+  if (!body.ok && body.reason === 'too_large') return NextResponse.json({ ok: false, error: 'Your message is too large. Please shorten it and try again.' }, { status: 413 });
+  const parsedBody = chatRequestSchema.safeParse(body.ok ? body.value : null);
   if (!parsedBody.success) return NextResponse.json({ ok: false, error: 'Please send up to 8 recent messages, with no message over 500 characters.' }, { status: 400 });
   const ip = getClientIp(request.headers);
   if (!ip) return NextResponse.json({ ok: false, error: 'We could not verify this request. Please try again.' }, { status: 400 });
   const hash = ipHash(ip);
-  if (!(await rateLimit('chat', hash, 600, 30))) return NextResponse.json({ ok: false, error: 'You have sent several messages. Please wait a little and try again.' }, { status: 429 });
+  if (!(await rateLimit('chat', hash, RATE_LIMIT_POLICY.chat.windowSeconds, RATE_LIMIT_POLICY.chat.max))) return NextResponse.json({ ok: false, error: 'You have sent several messages. Please wait a little and try again.' }, { status: 429 });
   const messages = parsedBody.data.messages.slice(-8);
   const hasPriorAssistant = messages.slice(0, -1).some((message) => message.role === 'assistant');
-  if (!hasPriorAssistant && !(await rateLimit('chat-first', hash, 600, 5))) return NextResponse.json({ ok: false, error: 'Please wait a little before starting another chat.' }, { status: 429 });
+  if (!hasPriorAssistant && !(await rateLimit('chat-first', hash, RATE_LIMIT_POLICY.chatFirst.windowSeconds, RATE_LIMIT_POLICY.chatFirst.max))) return NextResponse.json({ ok: false, error: 'Please wait a little before starting another chat.' }, { status: 429 });
   const admin = createAdminClient();
   const { error: countError } = await admin.rpc('record_chat_request');
   if (countError) return NextResponse.json({ ok: false, error: 'Chat is temporarily unavailable. Please try again.' }, { status: 503 });

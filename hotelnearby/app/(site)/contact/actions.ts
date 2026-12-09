@@ -1,10 +1,13 @@
 'use server';
 
+import 'server-only';
+
 import { headers } from 'next/headers';
 import { z } from 'zod';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getClientIp, ipHash } from '@/lib/privacy';
 import { rateLimit } from '@/lib/rate-limit';
+import { RATE_LIMIT_POLICY } from '@/lib/security/rate-limit-policy';
 
 export type ContactFormState = { status: 'idle' | 'success' | 'error'; message: string; fieldErrors?: Record<string, string[]> };
 
@@ -19,8 +22,9 @@ const contactSchema = z.object({
 
 export async function submitContactMessage(_previous: ContactFormState, formData: FormData): Promise<ContactFormState> {
   const requestHeaders = await headers();
-  const ip = getClientIp(requestHeaders) ?? 'unavailable';
-  const allowed = await rateLimit('contact', ipHash(ip), 60 * 60, 5);
+  const ip = getClientIp(requestHeaders);
+  if (!ip) return { status: 'error', message: 'We could not verify this request. Please try again later.' };
+  const allowed = await rateLimit('contact', ipHash(ip), RATE_LIMIT_POLICY.contact.windowSeconds, RATE_LIMIT_POLICY.contact.max);
   if (!allowed) return { status: 'error', message: 'You have sent a few messages recently. Please try again in about an hour.' };
 
   const parsed = contactSchema.safeParse({

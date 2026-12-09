@@ -1,11 +1,14 @@
 'use server';
 
+import 'server-only';
+
 import { revalidatePublicContent } from '@/lib/public/revalidate';
 
 import { revalidatePath } from 'next/cache';
 import { fail, ok, type ActionResult } from '@/lib/result';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { RATE_LIMIT_POLICY } from '@/lib/security/rate-limit-policy';
 import { rateLimit } from '@/lib/rate-limit';
 import { listingSaveSchema, listingImageAddSchema, listingImageUpdateSchema, listingImageReorderSchema, listingImageDeleteSchema, listingPauseSchema, listingIdSchema, listingImageFileSchema, type ListingSaveInput } from '@/lib/listings/schemas';
 import { nairaToKobo } from '@/lib/money';
@@ -22,7 +25,7 @@ async function providerContext() {
   if (profile?.role !== 'provider' || profile.status !== 'active' || !provider) {
     return { error: 'Your provider account is not active or your business profile is incomplete.' as const };
   }
-  if (!(await rateLimit('listing-write', `user:${user.id}`, 600, 60))) {
+  if (!(await rateLimit('listing-write', `user:${user.id}`, RATE_LIMIT_POLICY.listingWrite.windowSeconds, RATE_LIMIT_POLICY.listingWrite.max))) {
     return { error: 'You have made too many listing changes. Please wait a few minutes.' as const };
   }
   return { supabase, user };
@@ -114,6 +117,11 @@ export async function addListingImage(formData: FormData): Promise<ActionResult<
   const fileResult = listingImageFileSchema.safeParse(formData.get('file'));
   if (!parsed.success || !fileResult.success) return fail('Choose a WebP photo smaller than 300 KB.');
   const file = fileResult.data;
+  const signature = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+  const isWebP = signature.length === 12
+    && String.fromCharCode(...signature.slice(0, 4)) === 'RIFF'
+    && String.fromCharCode(...signature.slice(8, 12)) === 'WEBP';
+  if (!isWebP) return fail('The selected file is not a valid WebP image.');
   const input = parsed.data;
   const context = await providerContext();
   if ('error' in context) return fail(String(context.error ?? 'Your provider account is not available.'));

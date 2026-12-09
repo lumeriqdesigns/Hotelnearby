@@ -23,8 +23,8 @@ export async function saveProviderProfile(input: unknown): Promise<ActionResult<
 
   const requestHeaders = await headers();
   const ip = getClientIp(requestHeaders);
-  const ipAllowed = ip ? await rateLimit('provider-onboarding', ipHash(ip), 3600, 20) : process.env.NODE_ENV === 'development';
-  const userAllowed = await rateLimit('provider-onboarding', `user:${user.id}`, 3600, 20);
+  const ipAllowed = ip ? await rateLimit('provider-onboarding', ipHash(ip), RATE_LIMIT_POLICY.providerOnboarding.windowSeconds, RATE_LIMIT_POLICY.providerOnboarding.max) : process.env.NODE_ENV === 'development';
+  const userAllowed = await rateLimit('provider-onboarding', `user:${user.id}`, RATE_LIMIT_POLICY.providerOnboarding.windowSeconds, RATE_LIMIT_POLICY.providerOnboarding.max);
   if (!ipAllowed || !userAllowed) return fail('Too many profile changes. Please try again later.');
 
   const logoPath = parsed.data.logoPath || null;

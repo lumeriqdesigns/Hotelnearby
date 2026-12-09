@@ -15,6 +15,11 @@ describe('authentication redirects', () => {
     'rejects external or backslash next path %s', (path) => expect(safeNextPath(path, 'provider')).toBe('/provider'),
   );
 
+  it('rejects double-encoded protocol-relative redirects', () => {
+    expect(safeNextPath('/%252F%252Fevil.com', 'provider')).toBe('/provider');
+    expect(safeNextPath('/%255C%255Cevil.com', 'provider')).toBe('/provider');
+  });
+
   it('does not allow a redirect back into an alternate admin-login path', () => {
     expect(safeNextPath('/admin-login', 'provider')).toBe('/provider');
     expect(safeNextPath('/wp-admin', 'admin')).toBe('/admin');

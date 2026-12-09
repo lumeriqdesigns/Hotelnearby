@@ -5,6 +5,8 @@ import { verifyTransaction, metadataObject, paystackRequest } from './client';
 import { addOneMonthClamped } from './period';
 import { chargeMismatch } from './payment-validation';
 import { graceDaysLeft, paidPeriod, subscriptionDisableState } from './lifecycle';
+import { REDACTED_WEBHOOK_PAYLOAD } from './webhook-retention';
+import { paystackRefundStatus, refundAmountKobo, shouldAdvanceRefundStatus } from './refunds';
 
 type WebhookRow = { id: string; event: string; payload: Record<string, unknown>; attempts: number };
 type PaystackData = Record<string, any>;
@@ -322,6 +324,33 @@ async function handleInvoiceFailed(data: PaystackData, eventId: string) {
   await queueProviderEmail(subscription.provider_id, 'payment_failed', { grace_days_left: graceDays, update_payment_url: updatePaymentUrl }, `payment_failed:${codeFrom(data.invoice_code) ?? eventId}`);
 }
 
+async function handleRefundEvent(event: string, data: PaystackData) {
+  const status = paystackRefundStatus(event, data.status);
+  const transactionReference = codeFrom(data.transaction_reference) ?? codeFrom(asObject(data.transaction).reference);
+  if (!status || !transactionReference) throw new Error('Paystack refund event is missing its status or original transaction reference.');
+  const admin = createAdminClient();
+  const { data: payment, error: lookupError } = await admin.from('payments')
+    .select('id,amount_kobo,currency,refund_status')
+    .eq('paystack_reference', transactionReference)
+    .maybeSingle();
+  if (lookupError || !payment) throw new Error('Could not match Paystack refund to an existing payment.');
+
+  if (!shouldAdvanceRefundStatus(payment.refund_status, status)) return;
+  const amount = refundAmountKobo(data.amount);
+  if (amount === null) throw new Error('Paystack refund event is missing a valid amount.');
+  if (typeof data.currency === 'string' && data.currency !== payment.currency) throw new Error('Paystack refund currency does not match the original payment.');
+  if (amount > Number(payment.amount_kobo)) throw new Error('Paystack refund amount exceeds the original payment amount.');
+  const refundReference = codeFrom(data.refund_reference) ?? codeFrom(data.reference);
+  const refundedAt = iso(data.refunded_at ?? data.refundedAt);
+  const { error: updateError } = await admin.from('payments').update({
+    refund_status: status,
+    refund_amount_kobo: amount,
+    ...(refundReference ? { refund_reference: refundReference } : {}),
+    ...(refundedAt ? { refunded_at: refundedAt } : {}),
+  }).eq('id', payment.id);
+  if (updateError) throw new Error('Could not persist Paystack refund status.');
+}
+
 async function handleSubscriptionNotice(event: string, data: PaystackData) {
   const admin = createAdminClient();
   const subscriptionCode = codeFrom(data.subscription_code) ?? codeFrom(asObject(data.subscription).subscription_code);
@@ -347,6 +376,11 @@ async function processEvent(row: WebhookRow) {
     case 'charge.success': await handleChargeSuccess(data); break;
     case 'subscription.create': await handleSubscriptionCreate(data); break;
     case 'invoice.payment_failed': await handleInvoiceFailed(data, row.id); break;
+    case 'refund.pending':
+    case 'refund.processing':
+    case 'refund.needs-attention':
+    case 'refund.failed':
+    case 'refund.processed': await handleRefundEvent(row.event, data); break;
     case 'subscription.not_renew':
     case 'subscription.disable': await handleSubscriptionNotice(row.event, data); break;
     default: break; // Unknown Paystack events are acknowledged and marked processed.
@@ -362,11 +396,11 @@ export async function processPaystackWebhookEvent(id: string): Promise<void> {
   if (!row) return;
   try {
     await processEvent(row);
-    const { error: updateError } = await admin.from('webhook_events').update({ status: 'processed', processed_at: new Date().toISOString(), locked_at: null, error: null }).eq('id', row.id).eq('status', 'processing');
+    const { error: updateError } = await admin.from('webhook_events').update({ status: 'processed', processed_at: new Date().toISOString(), locked_at: null, error: null, payload: REDACTED_WEBHOOK_PAYLOAD }).eq('id', row.id).eq('status', 'processing');
     if (updateError) throw new Error('Could not mark the Paystack webhook event as processed.');
   } catch {
     const terminal = row.attempts >= 5;
-    await admin.from('webhook_events').update({ status: terminal ? 'failed' : 'pending', locked_at: null, error: 'Webhook processing failed; retry scheduled.' }).eq('id', row.id).eq('status', 'processing');
+    await admin.from('webhook_events').update({ status: terminal ? 'failed' : 'pending', locked_at: null, error: 'Webhook processing failed; retry scheduled.', ...(terminal ? { payload: REDACTED_WEBHOOK_PAYLOAD } : {}) }).eq('id', row.id).eq('status', 'processing');
   }
 }
 
@@ -379,11 +413,11 @@ export async function processPendingPaystackWebhooks(limit = 25): Promise<{ clai
   for (const row of rows) {
     try {
       await processEvent(row);
-      const { error: updateError } = await admin.from('webhook_events').update({ status: 'processed', processed_at: new Date().toISOString(), locked_at: null, error: null }).eq('id', row.id).eq('status', 'processing');
+      const { error: updateError } = await admin.from('webhook_events').update({ status: 'processed', processed_at: new Date().toISOString(), locked_at: null, error: null, payload: REDACTED_WEBHOOK_PAYLOAD }).eq('id', row.id).eq('status', 'processing');
       if (!updateError) result.processed += 1;
     } catch (error) {
       const terminal = row.attempts >= 5;
-      const { error: updateError } = await admin.from('webhook_events').update({ status: terminal ? 'failed' : 'pending', locked_at: null, error: 'Webhook processing failed; retry scheduled.' }).eq('id', row.id).eq('status', 'processing');
+      const { error: updateError } = await admin.from('webhook_events').update({ status: terminal ? 'failed' : 'pending', locked_at: null, error: 'Webhook processing failed; retry scheduled.', ...(terminal ? { payload: REDACTED_WEBHOOK_PAYLOAD } : {}) }).eq('id', row.id).eq('status', 'processing');
       if (!updateError) { if (terminal) result.failed += 1; else result.retried += 1; }
     }
   }

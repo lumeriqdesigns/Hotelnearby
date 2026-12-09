@@ -20,7 +20,13 @@
     "paystack:webhook-smoke": "node --env-file=.env.local scripts/paystack-webhook-smoke.mjs",
     "paystack:mismatch-test": "node --env-file=.env.local scripts/paystack-create-mismatch-test.mjs",
     "paystack:replay-success-test": "node --env-file=.env.local scripts/paystack-replay-success-test.mjs",
-    "paystack:failed-invoice-test": "node --env-file=.env.local scripts/paystack-failed-invoice-test.mjs"
+    "paystack:failed-invoice-test": "node --env-file=.env.local scripts/paystack-failed-invoice-test.mjs",
+    "postbuild": "node scripts/check-client-secrets.mjs",
+    "security:scan": "node scripts/check-client-secrets.mjs",
+    "security:audit": "node scripts/security-static-audit.mjs && node scripts/check-client-secrets.mjs",
+    "security:static": "node scripts/security-static-audit.mjs",
+    "security:db-target": "node scripts/assert-disposable-db-target.mjs",
+    "db:push:production": "sh scripts/db-push-production.sh"
   },
   "dependencies": {
     "@supabase/ssr": "^0.7.0",

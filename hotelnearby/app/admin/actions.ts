@@ -11,15 +11,16 @@ import { queueEmail } from '@/lib/email/queue';
 
 const uuid = z.string().uuid();
 const text = (v: FormDataEntryValue | null) => String(v ?? '').trim();
-const number = (v: FormDataEntryValue | null, fallback = 0) => { const n = Number(v); return Number.isFinite(n) ? n : fallback; };
+const number = (v: FormDataEntryValue | null, fallback = 0) => { const raw = text(v); if (!raw) return fallback; const n = Number(raw); return Number.isFinite(n) ? n : Number.NaN; };
 const checked = (v: FormDataEntryValue | null) => v === 'on' || v === 'true' || v === '1';
 const refresh = (...paths: string[]) => paths.forEach(revalidatePath);
 
 export async function setProviderFlags(formData: FormData) {
   const { supabase } = await requireAdmin();
-  const id = uuid.parse(text(formData.get('provider_id')));
-  const verified = checked(formData.get('is_verified'));
-  const suspended = checked(formData.get('suspended'));
+  const parsed = z.object({ id: uuid, verified: z.boolean(), suspended: z.boolean() }).parse({
+    id: text(formData.get('provider_id')), verified: checked(formData.get('is_verified')), suspended: checked(formData.get('suspended')),
+  });
+  const { id, verified, suspended } = parsed;
   const [{ error: providerError }, { error: profileError }] = await Promise.all([
     supabase.from('providers').update({ is_verified: verified }).eq('id', id),
     supabase.from('profiles').update({ status: suspended ? 'suspended' : 'active' }).eq('id', id),
@@ -31,6 +32,9 @@ export async function setProviderFlags(formData: FormData) {
 export async function updateListing(formData: FormData) {
   const { supabase } = await requireAdmin();
   const id = uuid.parse(text(formData.get('listing_id')));
+  const rawApprovedAt = text(formData.get('approved_at'));
+  const parsedApprovedAt = rawApprovedAt ? new Date(rawApprovedAt) : null;
+  if (parsedApprovedAt && !Number.isFinite(parsedApprovedAt.getTime())) throw new Error('Enter a valid approval date.');
   const { data: before, error: beforeError } = await supabase.from('listings').select('status,title,provider_id').eq('id', id).single();
   if (beforeError || !before) throw new Error('Listing not found.');
   const payload = z.object({
@@ -54,7 +58,7 @@ export async function updateListing(formData: FormData) {
     cover_image_url: text(formData.get('cover_image_url')) || null,
     status: text(formData.get('status')), rejection_reason: text(formData.get('rejection_reason')) || null,
     is_paused: checked(formData.get('is_paused')), is_featured: checked(formData.get('is_featured')),
-    rank: number(formData.get('rank')), approved_at: text(formData.get('approved_at')) ? new Date(text(formData.get('approved_at'))).toISOString() : null,
+    rank: number(formData.get('rank')), approved_at: parsedApprovedAt ? parsedApprovedAt.toISOString() : null,
   });
   if (payload.status === 'rejected' && !payload.rejection_reason) throw new Error('A rejection reason is required when status is rejected.');
   if (payload.status === 'approved') { if (before.status !== 'approved' && !payload.approved_at) payload.approved_at = new Date().toISOString(); payload.rejection_reason = null; }
@@ -70,10 +74,10 @@ export async function updateListing(formData: FormData) {
 
 export async function reviewListing(formData: FormData) {
   const { supabase } = await requireAdmin();
-  const id = uuid.parse(text(formData.get('listing_id')));
-  const decision = z.enum(['approved', 'rejected']).parse(text(formData.get('decision')));
-  const reason = text(formData.get('reason'));
-  if (decision === 'rejected' && reason.length < 8) throw new Error('A clear rejection reason is required.');
+  const review = z.object({ id: uuid, decision: z.enum(['approved', 'rejected']), reason: z.string().max(1000) })
+    .superRefine((value, ctx) => { if (value.decision === 'rejected' && value.reason.trim().length < 8) ctx.addIssue({ code: 'custom', path: ['reason'], message: 'A clear rejection reason is required.' }); })
+    .parse({ id: text(formData.get('listing_id')), decision: text(formData.get('decision')), reason: text(formData.get('reason')) });
+  const { id, decision, reason } = review;
   const { data: listing, error: listingError } = await supabase.from('listings').select('id,title,provider_id,status').eq('id', id).single();
   if (listingError || !listing) throw new Error('Listing not found.');
   const { data: profile } = await supabase.from('profiles').select('email').eq('id', listing.provider_id).single();
@@ -86,7 +90,7 @@ export async function reviewListing(formData: FormData) {
 
 export async function markEnquirySpam(formData: FormData) {
   const { supabase } = await requireAdmin();
-  const id = uuid.parse(text(formData.get('enquiry_id')));
+  const id = z.string().uuid().parse(text(formData.get('enquiry_id')));
   const { error } = await supabase.from('enquiries').update({ status: 'spam' }).eq('id', id);
   if (error) throw new Error('Could not mark enquiry as spam.');
   refresh('/admin/enquiries', '/admin');
@@ -94,8 +98,9 @@ export async function markEnquirySpam(formData: FormData) {
 
 export async function markMessageHandled(formData: FormData) {
   const { supabase } = await requireAdmin();
-  const id = uuid.parse(text(formData.get('message_id')));
-  const { error } = await supabase.from('contact_messages').update({ is_handled: checked(formData.get('handled')) }).eq('id', id);
+  const parsed = z.object({ id: uuid, handled: z.boolean() }).parse({ id: text(formData.get('message_id')), handled: checked(formData.get('handled')) });
+  const { id, handled } = parsed;
+  const { error } = await supabase.from('contact_messages').update({ is_handled: handled }).eq('id', id);
   if (error) throw new Error('Could not update contact message.');
   refresh('/admin/messages', '/admin');
 }
@@ -123,20 +128,40 @@ export async function savePlan(formData: FormData) {
 
 export async function saveLocation(formData: FormData) {
   const { supabase } = await requireAdmin();
-  const id = text(formData.get('location_id'));
-  const name = z.string().min(2).max(100).parse(text(formData.get('name')));
-  const slug = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).parse(text(formData.get('slug')) || slugify(name));
-  const image = formData.get('cover_image');
-  let cover_image_url = text(formData.get('cover_image_url')) || null;
-  if (image instanceof File && image.size > 0) {
-    if (image.size > 5 * 1024 * 1024 || !['image/jpeg', 'image/png', 'image/webp'].includes(image.type)) throw new Error('Cover image must be JPG, PNG or WebP under 5 MB.');
+  const parsed = z.object({
+    id: z.union([z.literal(''), uuid]), name: z.string().trim().min(2).max(100),
+    slug: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/), state: z.string().trim().min(2).max(100),
+    description: z.string().max(2000), latitude: z.number().min(-90).max(90).nullable(), longitude: z.number().min(-180).max(180).nullable(),
+    is_active: z.boolean(), sort_order: z.number().int().min(0).max(10000), cover_image_url: z.string().url().nullable(),
+  }).parse({
+    id: text(formData.get('location_id')), name: text(formData.get('name')), slug: text(formData.get('slug')) || slugify(text(formData.get('name'))),
+    state: text(formData.get('state')) || 'Kwara', description: text(formData.get('description')),
+    latitude: text(formData.get('latitude')) ? number(formData.get('latitude')) : null, longitude: text(formData.get('longitude')) ? number(formData.get('longitude')) : null,
+    is_active: checked(formData.get('is_active')), sort_order: number(formData.get('sort_order')), cover_image_url: text(formData.get('cover_image_url')) || null,
+  });
+  const { id, name, slug } = parsed;
+  const rawImage = formData.get('cover_image');
+  const image = rawImage instanceof File && rawImage.size > 0 ? rawImage : null;
+  const imageResult = z.custom<File | null>((value) => value === null || (value instanceof File && value.size <= 5 * 1024 * 1024 && ['image/jpeg', 'image/png', 'image/webp'].includes(value.type))).safeParse(image);
+  if (!imageResult.success) throw new Error('Cover image must be JPG, PNG or WebP under 5 MB.');
+  let cover_image_url = parsed.cover_image_url;
+  if (image) {
+    const bytes = new Uint8Array(await image.slice(0, 12).arrayBuffer());
+    const signatureValid = image.type === 'image/jpeg'
+      ? bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
+      : image.type === 'image/png'
+        ? bytes.length >= 8 && bytes.slice(0, 8).join(',') === '137,80,78,71,13,10,26,10'
+        : bytes.length === 12 && String.fromCharCode(...bytes.slice(0, 4)) === 'RIFF' && String.fromCharCode(...bytes.slice(8, 12)) === 'WEBP';
+    if (!signatureValid) throw new Error('The selected cover is not a valid JPG, PNG or WebP image.');
     const path = `locations/${slug}-${Date.now()}.${image.type === 'image/png' ? 'png' : image.type === 'image/webp' ? 'webp' : 'jpg'}`;
     const { error: uploadError } = await supabase.storage.from('post-covers').upload(path, await image.arrayBuffer(), { contentType: image.type, upsert: false });
     if (uploadError) throw new Error('Could not upload location cover image.');
     const { data } = supabase.storage.from('post-covers').getPublicUrl(path);
     cover_image_url = data.publicUrl;
   }
-  const values = { name, slug, state: text(formData.get('state')) || 'Kwara', description: text(formData.get('description')) || null, cover_image_url, latitude: text(formData.get('latitude')) ? number(formData.get('latitude')) : null, longitude: text(formData.get('longitude')) ? number(formData.get('longitude')) : null, is_active: checked(formData.get('is_active')), sort_order: number(formData.get('sort_order')) };
+  const allowedCoverPrefix = `${publicEnv.NEXT_PUBLIC_SUPABASE_URL.replace(/\/$/, '')}/storage/v1/object/public/post-covers/`;
+  if (cover_image_url && !cover_image_url.startsWith(allowedCoverPrefix)) throw new Error('Town cover images must be stored in the public post-covers bucket.');
+  const values = { name, slug, state: parsed.state, description: parsed.description || null, cover_image_url, latitude: parsed.latitude, longitude: parsed.longitude, is_active: parsed.is_active, sort_order: parsed.sort_order };
   const result = id ? await supabase.from('locations').update(values).eq('id', uuid.parse(id)) : await supabase.from('locations').insert(values);
   if (result.error) throw new Error('Could not save town. Confirm the slug is unique.');
   revalidatePublicContent('locations');
@@ -165,7 +190,7 @@ export async function publishLegal(formData: FormData) {
 
 export async function retryEmail(formData: FormData) {
   const { supabase } = await requireAdmin();
-  const id = uuid.parse(text(formData.get('email_id')));
+  const id = z.string().uuid().parse(text(formData.get('email_id')));
   const { error } = await supabase.from('email_outbox').update({ status: 'pending', attempts: 0, locked_at: null, last_error: null }).eq('id', id).eq('status', 'failed');
   if (error) throw new Error('Could not requeue email.');
   refresh('/admin/emails');

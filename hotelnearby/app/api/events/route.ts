@@ -1,3 +1,4 @@
+import 'server-only';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { headers } from 'next/headers';
@@ -5,11 +6,17 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
 import { getClientIp, ipHash, visitorKey } from '@/lib/privacy';
 import { rateLimit } from '@/lib/rate-limit';
+import { RATE_LIMIT_POLICY } from '@/lib/security/rate-limit-policy';
+import { hasSafeRequestOrigin } from '@/lib/security/origin';
+import { readBoundedJson } from '@/lib/security/request-body';
 
 const schema = z.object({ listing_id: z.string().uuid(), type: z.enum(['view', 'call', 'whatsapp', 'share']) });
 
 export async function POST(request: Request) {
-  const parsed = schema.safeParse(await request.json().catch(() => null));
+  if (!hasSafeRequestOrigin(request)) return NextResponse.json({ ok: false, error: 'Cross-site request rejected.' }, { status: 403 });
+  const body = await readBoundedJson(request, 2_048);
+  if (!body.ok && body.reason === 'too_large') return NextResponse.json({ ok: false }, { status: 413 });
+  const parsed = schema.safeParse(body.ok ? body.value : null);
   if (!parsed.success) return NextResponse.json({ ok: false }, { status: 400 });
 
   const h = await headers();
@@ -17,7 +24,7 @@ export async function POST(request: Request) {
   if (/bot|crawler|spider|slurp|headless|preview/i.test(userAgent)) return NextResponse.json({ ok: true, skipped: true });
 
   const ip = getClientIp(h);
-  if (!ip) return NextResponse.json({ ok: false }, { status: 429 });
+  if (!ip || !(await rateLimit('events', ipHash(ip), RATE_LIMIT_POLICY.events.windowSeconds, RATE_LIMIT_POLICY.events.max))) return NextResponse.json({ ok: false }, { status: 429 });
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   const admin = createAdminClient();
@@ -31,8 +38,7 @@ export async function POST(request: Request) {
   }
   const { data: access } = await admin.rpc('provider_has_active_access', { p_provider: listing.provider_id });
   if (access !== true) return NextResponse.json({ ok: true, skipped: true });
-  if (!(await rateLimit('events', ipHash(ip), 600, 120))) return NextResponse.json({ ok: false }, { status: 429 });
-  if (user && !(await rateLimit('events', `user:${user.id}`, 600, 120))) return NextResponse.json({ ok: false }, { status: 429 });
+  if (user && !(await rateLimit('events', `user:${user.id}`, RATE_LIMIT_POLICY.events.windowSeconds, RATE_LIMIT_POLICY.events.max))) return NextResponse.json({ ok: false }, { status: 429 });
 
   const key = visitorKey(ip, userAgent);
   if (parsed.data.type === 'view') {

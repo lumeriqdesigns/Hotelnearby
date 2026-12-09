@@ -19,7 +19,11 @@ export function safeNextPath(next: string | null | undefined, role: Role): strin
   if (!next.startsWith('/') || next.startsWith('//') || next.includes('\\')) return fallback;
   let decoded = next;
   try { decoded = decodeURIComponent(next); } catch { return fallback; }
-  if (decoded.startsWith('//') || decoded.includes('\\') || /%2f|%5c/i.test(next)) return fallback;
+  if (decoded.startsWith('//') || decoded.includes('\\') || /%2f|%5c/i.test(next) || /%2f|%5c/i.test(decoded) || /[\u0000-\u001f\u007f]/.test(decoded)) return fallback;
+  try {
+    const twiceDecoded = decodeURIComponent(decoded);
+    if (twiceDecoded.startsWith('//') || twiceDecoded.includes('\\') || /%2f|%5c/i.test(twiceDecoded)) return fallback;
+  } catch { return fallback; }
   const pathOnly = decoded.split(/[?#]/, 1)[0];
   if (/^\/(login|register|forgot-password|reset-password)(\/|$)/.test(pathOnly) || HIDDEN_LOGIN_PATH.test(pathOnly)) return fallback;
   if (role === 'provider' && /^\/admin(\/|\?|$)/.test(decoded)) return fallback;

@@ -3,8 +3,10 @@ import { runAI } from '@/lib/ai/client';
 import { AI_PROMPTS } from '@/lib/ai/prompts';
 import { isAIFeature, schemaForFeature } from '@/lib/ai/schemas';
 import { createClient } from '@/lib/supabase/server';
+import { hasSafeRequestOrigin } from '@/lib/security/origin';
 export const runtime = 'nodejs';
 export async function POST(request: Request, { params }: { params: Promise<{ feature: string }> }) {
+ if (!hasSafeRequestOrigin(request, true)) return NextResponse.json({ ok: false, error: 'Cross-site request rejected.' }, { status: 403 });
  const { feature: rawFeature } = await params;
  if (!isAIFeature(rawFeature)) return NextResponse.json({ ok: false, error: 'This AI feature is not available.' }, { status: 404 });
  let body: unknown;

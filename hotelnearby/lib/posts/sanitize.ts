@@ -13,11 +13,17 @@ export function sanitisePostHtml(input: string): string {
     ALLOW_DATA_ATTR: false,
     FORBID_TAGS: ['script','style','iframe','object','embed','form','input','video','audio','svg','math'],
     FORBID_ATTR: ['style','onerror','onclick','onload'],
-    ALLOWED_URI_REGEXP: /^(?:(?:https?|mailto):|\/|#)/i,
+    ALLOWED_URI_REGEXP: /^(?:(?:https?:|mailto:)|\/(?![\/\\])|#)/i,
   });
   const allowedImagePrefix = `${publicEnv.NEXT_PUBLIC_SUPABASE_URL.replace(/\/$/, '')}/storage/v1/object/public/post-covers/`;
-  return clean.replace(/<img\b[^>]*>/gi, (tag) => {
+  const withTrustedImages = clean.replace(/<img\b[^>]*>/gi, (tag) => {
     const src = tag.match(/\bsrc=["']([^"']+)["']/i)?.[1];
     return src?.startsWith(allowedImagePrefix) ? tag : '';
+  });
+  // Prevent tab-nabbing even when editor markup supplies target=_blank.
+  return withTrustedImages.replace(/<a\b([^>]*)>/gi, (tag, attrs: string) => {
+    if (!/\btarget=["']_blank["']/i.test(attrs)) return tag;
+    const safeAttrs = attrs.replace(/\srel=["'][^"']*["']/i, '');
+    return `<a${safeAttrs} rel="noopener noreferrer nofollow">`;
   });
 }

@@ -1,11 +1,29 @@
-import { createClient } from '@supabase/supabase-js';
-
 const secret = process.env.PAYSTACK_SECRET_KEY;
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const serviceRole = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const mode = process.env.PAYSTACK_MODE;
+const liveConfirmed = process.argv.includes('--confirm-live');
+if (!['test', 'live'].includes(mode ?? '')) {
+  throw new Error('Set PAYSTACK_MODE explicitly to test or live; refusing ambiguous plan setup.');
+}
+if (mode === 'test' && !secret?.startsWith('sk_test_')) {
+  throw new Error('PAYSTACK_MODE=test requires a Paystack sk_test_ secret key.');
+}
+if (mode === 'live') {
+  if (!secret?.startsWith('sk_live_')) throw new Error('PAYSTACK_MODE=live requires a Paystack sk_live_ secret key.');
+  if (!liveConfirmed) throw new Error('Live plan creation requires the explicit --confirm-live flag.');
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL;
+  if (!siteUrl || new URL(siteUrl).protocol !== 'https:') throw new Error('Live Paystack setup requires an HTTPS NEXT_PUBLIC_SITE_URL.');
+  const productionRef = process.env.SUPABASE_PRODUCTION_PROJECT_REF;
+  const apiRef = supabaseUrl ? new URL(supabaseUrl).hostname.split('.')[0] : '';
+  if (!productionRef || apiRef !== productionRef) throw new Error('Live Paystack setup must target the declared production Supabase project.');
+} else if (liveConfirmed) {
+  throw new Error('Do not use --confirm-live with PAYSTACK_MODE=test.');
+}
 if (!secret || !supabaseUrl || !serviceRole) {
   throw new Error('Set PAYSTACK_SECRET_KEY, NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in your local environment.');
 }
+const { createClient } = await import('@supabase/supabase-js');
 const supabase = createClient(supabaseUrl, serviceRole, { auth: { persistSession: false, autoRefreshToken: false } });
 
 async function paystackEnvelope(path, init = {}) {

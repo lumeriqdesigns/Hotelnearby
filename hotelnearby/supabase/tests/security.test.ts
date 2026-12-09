@@ -203,6 +203,17 @@ afterAll(async () => {
   for (const user of createdUsers) await admin.auth.admin.deleteUser(user.id);
 });
 
+describe('Public schema RLS coverage', () => {
+  it('proves every public table has row-level security enabled using pg_tables', async () => {
+    const { data, error } = await admin.rpc('audit_public_table_rls');
+    expect(error).toBeNull();
+    expect(data).toBeTruthy();
+    const missing = (data ?? []).filter((row: { row_security: boolean }) => row.row_security !== true);
+    expect(missing).toEqual([]);
+    expect((data ?? []).length).toBeGreaterThan(0);
+  });
+});
+
 describe('Auth and roles', () => {
   it('forces every signup to role provider even when metadata requests admin', async () => {
     const provider = await createProvider({ metadataRole: 'admin' });

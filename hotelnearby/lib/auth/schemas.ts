@@ -25,3 +25,8 @@ export const resetPasswordSchema = z.object({
 }).refine((value) => value.password === value.confirmPassword, {
   path: ['confirmPassword'], message: 'The passwords do not match.',
 });
+
+export const loginSchema = z.object({
+  email: emailSchema,
+  password: z.string().min(1).max(128),
+});

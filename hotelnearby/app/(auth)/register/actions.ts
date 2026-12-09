@@ -28,7 +28,7 @@ export async function registerProvider(_previous: RegisterState, formData: FormD
 
   const phone = normalizeNgPhone(parsed.data.phone);
   if (!phone) return { error: 'Enter a valid Nigerian mobile number, for example 0803 123 4567.', fieldErrors: { phone: 'Enter a valid Nigerian mobile number.' } };
-  if (!(await authRateLimit('signup', 5))) {
+  if (!(await authRateLimit('signup'))) {
     return { error: 'Too many sign-up attempts. Please wait and try again.' };
   }
 
