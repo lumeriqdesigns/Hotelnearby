@@ -1,0 +1,123 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run security:static
+      - name: Production build and browser-secret scan
+        run: npm run build
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-public-anon-key
+          NEXT_PUBLIC_SITE_URL: https://hotelnearby.example
+          SUPABASE_SERVICE_ROLE_KEY: ci-only-service-role-placeholder
+          IP_HASH_SALT: ci-only-salt-that-is-at-least-thirty-two-characters-long
+
+  database-security:
+    if: ${{ vars.RUN_DISPOSABLE_DB_TESTS == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - name: Apply migrations and run WP2 security suite on disposable Supabase
+        env:
+          SUPABASE_TEST_DB_URL: ${{ secrets.SUPABASE_TEST_DB_URL }}
+          SUPABASE_TEST_URL: ${{ secrets.SUPABASE_TEST_URL }}
+          SUPABASE_TEST_ANON_KEY: ${{ secrets.SUPABASE_TEST_ANON_KEY }}
+          SUPABASE_TEST_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_TEST_SERVICE_ROLE_KEY }}
+          SUPABASE_TEST_PROJECT_REF: ${{ secrets.SUPABASE_TEST_PROJECT_REF }}
+          SUPABASE_PRODUCTION_PROJECT_REF: ${{ secrets.SUPABASE_PRODUCTION_PROJECT_REF }}
+          SUPABASE_TEST_ALLOW_DESTRUCTIVE: 'true'
+        run: |
+          if [ -z "$SUPABASE_TEST_DB_URL" ] || [ -z "$SUPABASE_TEST_URL" ] || [ -z "$SUPABASE_TEST_ANON_KEY" ] || [ -z "$SUPABASE_TEST_SERVICE_ROLE_KEY" ] || [ -z "$SUPABASE_TEST_PROJECT_REF" ] || [ -z "$SUPABASE_PRODUCTION_PROJECT_REF" ]; then
+            echo 'Required disposable Supabase repository secrets are missing.' >&2
+            exit 1
+          fi
+          node scripts/assert-disposable-db-target.mjs
+          npx supabase db push --db-url "$SUPABASE_TEST_DB_URL"
+          npm run test:db
+
+  browser-e2e:
+    if: ${{ vars.RUN_NONPROD_E2E == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Build production application
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          NEXT_PUBLIC_SITE_URL: ${{ secrets.NEXT_PUBLIC_SITE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          IP_HASH_SALT: ${{ secrets.IP_HASH_SALT || 'ci-e2e-only-salt-that-is-at-least-thirty-two-characters' }}
+          PAYSTACK_SECRET_KEY: ${{ secrets.PAYSTACK_SECRET_KEY }}
+          PAYSTACK_WEBHOOK_SECRET: ${{ secrets.PAYSTACK_WEBHOOK_SECRET }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$NEXT_PUBLIC_SUPABASE_URL" ] || [ -z "$NEXT_PUBLIC_SUPABASE_ANON_KEY" ] || [ -z "$NEXT_PUBLIC_SITE_URL" ] || [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo 'Required non-production Supabase secrets are missing.' >&2
+            exit 1
+          fi
+          npm run build
+      - name: Run Playwright against production build
+        env:
+          CI: 'true'
+          E2E_TEST_MODE: 'true'
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          NEXT_PUBLIC_SITE_URL: ${{ secrets.NEXT_PUBLIC_SITE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          IP_HASH_SALT: ${{ secrets.IP_HASH_SALT || 'ci-e2e-only-salt-that-is-at-least-thirty-two-characters' }}
+          PAYSTACK_SECRET_KEY: ${{ secrets.PAYSTACK_SECRET_KEY }}
+          PAYSTACK_WEBHOOK_SECRET: ${{ secrets.PAYSTACK_WEBHOOK_SECRET }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          E2E_PROVIDER_EMAIL: ${{ secrets.E2E_PROVIDER_EMAIL }}
+          E2E_PROVIDER_PASSWORD: ${{ secrets.E2E_PROVIDER_PASSWORD }}
+          E2E_ADMIN_EMAIL: ${{ secrets.E2E_ADMIN_EMAIL }}
+          E2E_ADMIN_PASSWORD: ${{ secrets.E2E_ADMIN_PASSWORD }}
+          E2E_ONBOARDING_EMAIL: ${{ secrets.E2E_ONBOARDING_EMAIL }}
+          E2E_ONBOARDING_PASSWORD: ${{ secrets.E2E_ONBOARDING_PASSWORD }}
+          E2E_SUSPENDED_EMAIL: ${{ secrets.E2E_SUSPENDED_EMAIL }}
+          E2E_SUSPENDED_PASSWORD: ${{ secrets.E2E_SUSPENDED_PASSWORD }}
+          E2E_LISTING_SLUG: ${{ secrets.E2E_LISTING_SLUG }}
+          E2E_PENDING_LISTING_ID: ${{ secrets.E2E_PENDING_LISTING_ID }}
+          E2E_PENDING_LISTING_SLUG: ${{ secrets.E2E_PENDING_LISTING_SLUG }}
+          E2E_PENDING_LISTING_TITLE: ${{ secrets.E2E_PENDING_LISTING_TITLE }}
+          E2E_LAPSED_LISTING_SLUG: ${{ secrets.E2E_LAPSED_LISTING_SLUG }}
+          E2E_PAYSTACK_RUN: ${{ secrets.E2E_PAYSTACK_RUN }}
+          PAYSTACK_TEST_SUCCESS_REFERENCE: ${{ secrets.PAYSTACK_TEST_SUCCESS_REFERENCE }}
+          PAYSTACK_TEST_FAILED_REFERENCE: ${{ secrets.PAYSTACK_TEST_FAILED_REFERENCE }}
+        run: |
+          if [ -z "$E2E_PROVIDER_EMAIL" ] || [ -z "$E2E_PROVIDER_PASSWORD" ] || [ -z "$E2E_ADMIN_EMAIL" ] || [ -z "$E2E_ADMIN_PASSWORD" ]; then
+            echo 'Required non-production provider and admin E2E accounts are missing.' >&2
+            exit 1
+          fi
+          npm run test:e2e
