@@ -14,7 +14,7 @@ const uuid = z.string().uuid();
 const text = (v: FormDataEntryValue | null) => String(v ?? '').trim();
 const number = (v: FormDataEntryValue | null, fallback = 0) => { const raw = text(v); if (!raw) return fallback; const n = Number(raw); return Number.isFinite(n) ? n : Number.NaN; };
 const checked = (v: FormDataEntryValue | null) => v === 'on' || v === 'true' || v === '1';
-const refresh = (...paths: string[]) => paths.forEach(revalidatePath);
+const refresh = (...paths: string[]) => paths.forEach((path) => revalidatePath(path));
 
 export async function setProviderFlags(formData: FormData) {
   const { supabase } = await requireAdmin();
