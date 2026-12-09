@@ -44,7 +44,8 @@ export default async function LoginPage({
       redirect(safeNextPath(next, profile.role as Role));
     }
     await supabase.auth.signOut();
-    if (profile?.status !== 'active') displayReason = 'inactive';
+    // Reaching here means the profile is missing or not active (the active case redirected above).
+    displayReason = 'inactive';
   }
 
   return (
