@@ -17,7 +17,16 @@ export const serverEnvSchema = z.object({
   CRON_SECRET: z.string().optional(),
 });
 
-const result = serverEnvSchema.safeParse(process.env);
+// TEMPORARY: lets `next build` succeed before the real values are added in Vercel.
+// Only active during the production build phase; at runtime missing values still throw.
+const isBuildPhase = process.env.NEXT_PHASE === 'phase-production-build';
+const source: Record<string, string | undefined> = { ...process.env };
+if (isBuildPhase) {
+  if (!source.SUPABASE_SERVICE_ROLE_KEY) source.SUPABASE_SERVICE_ROLE_KEY = 'build-placeholder';
+  if (!source.IP_HASH_SALT || source.IP_HASH_SALT.length < 32) source.IP_HASH_SALT = 'build-placeholder-'.padEnd(32, 'x');
+}
+
+const result = serverEnvSchema.safeParse(source);
 
 if (!result.success) {
   const missing = result.error.issues.map((issue) => issue.path.join('.'));

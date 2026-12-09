@@ -29,7 +29,7 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(({ className, variant, size, asChild = false, loading = false, disabled, children, type = 'button', ...props }, ref) => {
   const Comp = asChild ? Slot : 'button';
   return <Comp ref={ref} className={cn(buttonVariants({ variant, size, className }))} type={asChild ? undefined : type} disabled={disabled || loading} aria-busy={loading || undefined} {...props}>
-    {loading && <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />}{children}
+    {asChild ? children : <>{loading && <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />}{children}</>}
   </Comp>;
 });
 Button.displayName = 'Button';
