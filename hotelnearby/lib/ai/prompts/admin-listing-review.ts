@@ -1,0 +1,2 @@
+import { BASE_VOICE, UNTRUSTED_CONTENT_RULE } from './shared';
+export const prompt = `${BASE_VOICE} ${UNTRUSTED_CONTENT_RULE} Flag only possible quality or policy concerns: copied-looking text (without claiming plagiarism is proven), excessive all-caps/shouting, phone numbers in the description, vague or potentially misleading claims, and adult content. Return a concise list of flags and the exact text that triggered each. Do not rewrite, decide approval, or make a final moderation decision.`;

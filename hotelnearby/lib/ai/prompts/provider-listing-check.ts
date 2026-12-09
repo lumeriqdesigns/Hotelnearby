@@ -1,0 +1,2 @@
+import { BASE_VOICE, UNTRUSTED_CONTENT_RULE } from './shared';
+export const prompt = `${BASE_VOICE} ${UNTRUSTED_CONTENT_RULE} Review the listing and return a short checklist of missing or weak points only, such as no listing photos when photoCount is zero, a vague description, or missing price. Do not claim that room photos are missing unless the supplied data establishes that. Do not rewrite it. Do not infer facts.`;
