@@ -1,3 +1,0 @@
-'use client';
-import { useEffect } from 'react';
-export default function RootError({error,reset}:{error:Error & {digest?:string};reset:()=>void}){useEffect(()=>{if(process.env.NODE_ENV==='development')console.error(error)},[error]);return <main className="grid min-h-dvh place-content-center px-5 text-center"><p className="font-semibold text-lagoon">Hotelnearby</p><h1 className="mt-3 font-display text-3xl font-semibold">We could not complete that request.</h1><p className="mt-3 text-sm text-ink/65">Please try again in a moment.</p><button onClick={reset} className="mt-6 rounded-xl bg-pine px-5 py-3 text-sm font-semibold text-white">Try again</button></main>}
