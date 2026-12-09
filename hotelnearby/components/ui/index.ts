@@ -6,7 +6,6 @@ export * from './select';
 export * from './checkbox';
 export * from './switch';
 export * from './form-field';
-export * from './chip';
 export * from './badge';
 export * from './tabs';
 export * from './glass-card';

@@ -11,7 +11,6 @@ export function ActivationPoll({ expectedPlanSlug }: { expectedPlanSlug: string 
   const [seconds, setSeconds] = useState(0);
   useEffect(() => {
     let alive = true;
-    let timer: ReturnType<typeof setInterval> | undefined;
     const poll = async () => {
       try {
         const response = await fetch('/api/provider/billing/status', { cache: 'no-store' });
@@ -21,13 +20,13 @@ export function ActivationPoll({ expectedPlanSlug }: { expectedPlanSlug: string 
         if (current) setState(current);
         if (current?.status === 'active' && current.plan_slug === expectedPlanSlug) {
           setFinished(true);
-          if (timer) clearInterval(timer);
+          clearInterval(timer);
         }
       } catch { /* retry while the webhook worker catches up */ }
     };
+    const timer = setInterval(() => { setSeconds((value) => value + 2); void poll(); }, 2000);
     void poll();
-    timer = setInterval(() => { setSeconds((value) => value + 2); void poll(); }, 2000);
-    return () => { alive = false; if (timer) clearInterval(timer); };
+    return () => { alive = false; clearInterval(timer); };
   }, [expectedPlanSlug]);
   return <div className="rounded-3xl border border-lagoon/20 bg-white p-6 text-center sm:p-8" aria-live="polite">
     {finished ? <CheckCircle2 className="mx-auto h-10 w-10 text-lagoon" /> : <LoaderCircle className="mx-auto h-10 w-10 animate-spin text-lagoon" />}

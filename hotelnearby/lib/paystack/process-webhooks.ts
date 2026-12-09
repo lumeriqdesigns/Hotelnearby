@@ -57,7 +57,7 @@ async function handleChargeSuccess(data: PaystackData) {
     transitionBaseSubscription = base;
   }
   let plan: any = null;
-  let providerId: string | null = attempt?.provider_id ?? subscription?.provider_id ?? transition?.provider_id ?? null;
+  const providerId: string | null = attempt?.provider_id ?? subscription?.provider_id ?? transition?.provider_id ?? null;
   let isEarlyBird = Boolean(attempt?.is_early_bird ?? transition?.is_early_bird ?? subscription?.is_early_bird ?? false);
   if (attempt?.plan_id) {
     const { data } = await admin.from('plans').select('*').eq('id', attempt.plan_id).maybeSingle();
