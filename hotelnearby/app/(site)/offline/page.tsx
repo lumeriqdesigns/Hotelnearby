@@ -1,3 +1,0 @@
-import Link from 'next/link';
-export const metadata={title:'You are offline',robots:{index:false,follow:false}};
-export default function OfflinePage(){return <section className="mx-auto flex min-h-[65vh] max-w-xl flex-col items-center justify-center px-5 py-16 text-center"><p className="text-sm font-semibold text-lagoon">Connection unavailable</p><h1 className="mt-3 font-display text-4xl font-semibold">You are offline.</h1><p className="mt-4 leading-7 text-ink/65">Check your internet connection and try again. Pages and listing details may need a connection to refresh.</p><Link href="/" className="mt-7 rounded-xl bg-pine px-5 py-3 text-sm font-semibold text-white">Try Hotelnearby again</Link></section>}

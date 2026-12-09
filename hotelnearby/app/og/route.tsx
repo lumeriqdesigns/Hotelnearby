@@ -1,8 +1,8 @@
 import { ImageResponse } from 'next/og';
 export const runtime = 'edge';
-export const alt = 'Hotelnearby';
-export const size = { width: 1200, height: 630 };
-export const contentType = 'image/png';
+// Only route-segment config may be exported from a Route Handler.
+// alt/size/contentType are metadata-file (opengraph-image) conventions and are invalid here.
+const size = { width: 1200, height: 630 };
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const title = (searchParams.get('title') || 'Find a place to stay in Kwara State').slice(0, 90);
